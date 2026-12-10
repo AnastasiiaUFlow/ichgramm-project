@@ -1,0 +1,187 @@
+import { useEffect } from "react";
+import { Link } from "react-router-dom";
+import {
+  fetchNotifications,
+  markAllNotificationsAsRead,
+  markNotificationAsRead,
+} from "../../../features/notifications/notificationsThunks";
+import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import styles from "./NotificationsPanel.module.css";
+
+const getUserId = (user) =>
+  typeof user === "string"
+    ? user
+    : user?._id || user?.userId || user?.id || "";
+
+const getSenderUsername = (notification) =>
+  typeof notification.sender === "string"
+    ? ""
+    : notification.sender.username || "";
+
+const getSenderAvatar = (notification) =>
+  typeof notification.sender === "string"
+    ? "/icons/ICH_avatar.png"
+    : notification.sender.avatar || "/icons/ICH_avatar.png";
+
+const getNotificationAgeLabel = (createdAt) => {
+  const diffMinutes = Math.max(
+    1,
+    Math.floor((Date.now() - new Date(createdAt).getTime()) / 60000),
+  );
+
+  if (diffMinutes < 60) {
+    return `${diffMinutes}m`;
+  }
+
+  const diffHours = Math.floor(diffMinutes / 60);
+
+  if (diffHours < 24) {
+    return `${diffHours}h`;
+  }
+
+  const diffDays = Math.floor(diffHours / 24);
+
+  if (diffDays < 7) {
+    return `${diffDays}d`;
+  }
+
+  return `${Math.floor(diffDays / 7)}w`;
+};
+
+const getNotificationAction = (notification) => {
+  if (notification.type === "like") {
+    return "liked your photo.";
+  }
+
+  if (notification.type === "comment") {
+    return "commented your photo.";
+  }
+
+  return "started following.";
+};
+
+const getNotificationPostImage = (notification) => {
+  const post = notification.post;
+
+  if (!post || typeof post === "string") {
+    return "";
+  }
+
+  return post.images?.[0] || post.image || "";
+};
+
+function NotificationsPanel() {
+  const dispatch = useAppDispatch();
+  const { items, status, error, unreadCount, updateStatus } = useAppSelector(
+    (state) => state.notifications,
+  );
+
+  useEffect(() => {
+    dispatch(fetchNotifications());
+  }, [dispatch]);
+
+  const handleNotificationClick = (notification) => {
+    if (!notification.isRead) {
+      dispatch(markNotificationAsRead(notification._id));
+    }
+  };
+
+  const handleMarkAllRead = () => {
+    if (unreadCount > 0 && updateStatus !== "loading") {
+      dispatch(markAllNotificationsAsRead());
+    }
+  };
+
+  return (
+    <section className={styles.notificationsPanel}>
+      <div className={styles.header}>
+        <h2 className={styles.title}>Notifications</h2>
+        {items.length > 0 && (
+          <button
+            className={styles.readAllButton}
+            type="button"
+            disabled={unreadCount === 0 || updateStatus === "loading"}
+            onClick={handleMarkAllRead}
+          >
+            Mark all read
+          </button>
+        )}
+      </div>
+
+      <h3 className={styles.subtitle}>
+        {unreadCount > 0 ? `New (${unreadCount})` : "New"}
+      </h3>
+
+      {status === "loading" && (
+        <p className={styles.stateText}>Loading notifications...</p>
+      )}
+
+      {status === "failed" && <p className={styles.errorText}>{error}</p>}
+
+      {status === "succeeded" && items.length === 0 && (
+        <p className={styles.stateText}>No notifications yet.</p>
+      )}
+
+      {items.length > 0 && (
+        <ul className={styles.list}>
+          {items.map((notification) => {
+            const senderId = getUserId(notification.sender);
+            const senderUsername = getSenderUsername(notification);
+            const postImage = getNotificationPostImage(notification);
+
+            if (!senderId || !senderUsername) {
+              return null;
+            }
+
+            return (
+              <li
+                className={`${styles.item} ${
+                  notification.isRead ? "" : styles.unread
+                }`}
+                key={notification._id}
+              >
+                <Link
+                  className={styles.avatarLink}
+                  to={`/users/${senderId}`}
+                  onClick={() => handleNotificationClick(notification)}
+                >
+                  <img
+                    className={styles.avatar}
+                    src={getSenderAvatar(notification)}
+                    alt=""
+                    aria-hidden="true"
+                  />
+                </Link>
+
+                <button
+                  className={styles.textButton}
+                  type="button"
+                  onClick={() => handleNotificationClick(notification)}
+                >
+                  <span>{senderUsername}</span>{" "}
+                  {getNotificationAction(notification)}{" "}
+                  <time dateTime={notification.createdAt}>
+                    {getNotificationAgeLabel(notification.createdAt)}
+                  </time>
+                </button>
+
+                {postImage ? (
+                  <img
+                    className={styles.postImage}
+                    src={postImage}
+                    alt=""
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <span className={styles.postImagePlaceholder} />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export default NotificationsPanel;

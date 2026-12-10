@@ -1,0 +1,108 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { clearSearchResults } from "../../../features/search/searchSlice";
+import { searchUsers } from "../../../features/search/searchThunks";
+import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import styles from "./SearchPanel.module.css";
+
+const getUserId = (user) =>
+  user?._id || user?.userId || user?.id || "";
+
+function SearchPanel({ onClose }) {
+  const dispatch = useAppDispatch();
+  const { users, status, error } = useAppSelector((state) => state.search);
+
+  // Это состояние для текста, который пользователь вводит в поле поиска - текущее значение input
+  const [searchValue, setSearchValue] = useState("");
+
+  useEffect(() => {
+    const query = searchValue.trim();
+
+    if (!query) {
+      dispatch(clearSearchResults());
+      return;
+    }
+
+    // Это задержка перед поиском на 300 миллисекунд. setTimeout код ждёт 300 мс. Если пользователь продолжает печатать, старый timeout отменяется. И запрос отправится только когда пользователь чуть остановился.Это называется debounce.
+    const timeoutId = window.setTimeout(() => {
+      dispatch(searchUsers(query));
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [dispatch, searchValue]);
+
+  const handleClear = () => {
+    setSearchValue("");
+    dispatch(clearSearchResults());
+  };
+
+  const handleUserClick = () => {
+    handleClear();
+    onClose?.();
+  };
+
+  return (
+    <section className={styles.searchPanel}>
+      <h2 className={styles.title}>Search</h2>
+
+      <label className={styles.searchField}>
+        <span className={styles.visuallyHidden}>Search</span>
+        <input
+          className={styles.input}
+          type="text"
+          placeholder="Search"
+          value={searchValue}
+          onChange={(event) => setSearchValue(event.target.value)}
+        />
+
+        {searchValue && (
+          <button
+            className={styles.clearButton}
+            type="button"
+            aria-label="Clear search"
+            onClick={handleClear}
+          />
+        )}
+      </label>
+
+      {searchValue.trim() && (
+        <div className={styles.recentBlock}>
+          <h3 className={styles.subtitle}>Results</h3>
+
+          {status === "loading" && (
+            <p className={styles.stateText}>Searching...</p>
+          )}
+
+          {status === "failed" && (
+            <p className={styles.errorText}>{error}</p>
+          )}
+
+          {status === "succeeded" && users.length === 0 && (
+            <p className={styles.stateText}>No users found.</p>
+          )}
+
+          {users.map((user) => (
+            <Link
+              className={styles.userButton}
+              key={getUserId(user)}
+              to={`/users/${getUserId(user)}`}
+              onClick={handleUserClick}
+            >
+              <img
+                className={styles.avatar}
+                src={user.avatar || "/icons/ICH_avatar.png"}
+                alt=""
+                aria-hidden="true"
+              />
+              <span>{user.username}</span>
+            </Link>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export default SearchPanel;
